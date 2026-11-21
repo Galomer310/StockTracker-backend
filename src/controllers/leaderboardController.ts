@@ -5,6 +5,7 @@ import {
   valuePortfolio,
   publicPortfolio,
 } from "./portfolioController";                 // One shared valuation
+import { verdicts } from "../performance/verdict"; // Vs the market since each trade
 
 /* ===========================================================================
    What other people are allowed to see.
@@ -278,6 +279,11 @@ export const getPortfolioJournal: RequestHandler = async (req, res, next) => {
       [portfolioId]
     );
 
+    // How each decision has aged against the market, in percentages only.
+    const verdict = await verdicts(
+      result.rows.map((t) => ({ id: t.id, symbol: t.stock_symbol, action: t.action, at: t.created_at, price: parseFloat(t.price) }))
+    );
+
     res.json({
       portfolio: { id: row.id, name: row.name },
       owner: {
@@ -301,6 +307,8 @@ export const getPortfolioJournal: RequestHandler = async (req, res, next) => {
           created_at: entryRow.created_at,
           // How the stock has moved since - the public measure of the decision.
           change_pct_since: moveSince(tradePrice, latestPrice),
+          // The same move against the S&P 500 over the same days.
+          vs_market: verdict.get(entryRow.id) ?? null,
           // True when the trade was backdated relative to when it was written up,
           // which viewers deserve to see rather than having it quietly smoothed.
           backdated:

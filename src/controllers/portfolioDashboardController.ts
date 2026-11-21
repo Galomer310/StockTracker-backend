@@ -5,6 +5,7 @@ import { allocationSlices, weightedAverageBuyPrice } from "../metrics/portfolio"
 import { compositionEvents } from "../performance/composition";
 import { PricePoint } from "../performance/history";
 import { valuePortfolio } from "./portfolioController";
+import { verdicts } from "../performance/verdict";
 
 /* ===========================================================================
    The Portfolio Dashboard (spec Part 1, Module 1 and Portfolio History).
@@ -187,11 +188,21 @@ export const getComposition: RequestHandler = async (req, res, next) => {
       closes,
     });
 
+    // How each decision has aged against the market (src/performance/verdict.ts).
+    const verdict = await verdicts(
+      tradesR.rows.map((t) => ({ id: t.id, symbol: t.stock_symbol, action: t.action, at: t.created_at, price: Number(t.price) }))
+    );
+
     // Newest first, as the spec lays the history out.
     res.json({
       portfolio: { id: p.id, name: p.name },
       symbols: symbols.sort(),
-      events: events.reverse().map((e) => ({ ...e, note: notes.get(e.trade_id) ?? null, followups: followups.get(e.trade_id) ?? [] })),
+      events: events.reverse().map((e) => ({
+        ...e,
+        note: notes.get(e.trade_id) ?? null,
+        followups: followups.get(e.trade_id) ?? [],
+        vs_market: verdict.get(e.trade_id) ?? null,
+      })),
     });
   } catch (error) {
     next(error);
