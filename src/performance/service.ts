@@ -386,7 +386,15 @@ export const runValuationJob = async (now: Date = new Date()) => {
     } catch (error) {
       console.error("[professional] evaluation failed:", error);
     }
-    return { prices, volumes, securities, rebuilt, professional };
+    // The Arena is measured on the same history: close/open seasons, rank.
+    const { runArena } = await import("../arena/service");
+    let arena = null;
+    try {
+      arena = await runArena(now);
+    } catch (error) {
+      console.error("[arena] run failed:", error);
+    }
+    return { prices, volumes, securities, rebuilt, professional, arena };
   } finally {
     running = false;
   }

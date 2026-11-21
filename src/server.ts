@@ -9,6 +9,7 @@ import socialRoutes from "./routes/leaderboardRoutes"; // Import leaderboard and
 import feedRoutes from "./routes/feedRoutes";  // Import the shared trade feed routes
 import portfolioRoutes from "./routes/portfolioRoutes"; // Import the user's own portfolios
 import playerRoutes from "./routes/playerRoutes"; // Import the Player Card routes
+import arenaRoutes from "./routes/arenaRoutes";   // The Arena: monthly leagues
 import { corsOptions, getAllowedOrigins } from "./config/cors"; // Origin allowlist + exposed headers
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler"; // JSON errors
 import { sweepAll } from "./progression/service"; // Time-based achievements
@@ -110,6 +111,7 @@ app.use("/watchlist", watchlistRoutes);        // Routes for managing watchlist 
 app.use("/social", socialRoutes);              // Leaderboard and viewing other users' portfolios
 app.use("/feed", feedRoutes);                  // Shared timeline of everyone's trades
 app.use("/players", playerRoutes);             // Player Card
+app.use("/arena", arenaRoutes);                // Monthly leagues (src/arena)
 app.use("/test-tools", testToolsRoutes);       // Test account only (TEST_PLAYER_EMAILS)
 
 // Error handling. These must come after all routes: Express selects the first
@@ -148,6 +150,20 @@ if (VALUATION_HOURS > 0 && VALUATION_HOURS < 500) {
     runValuationJob().catch((error) => console.error("[valuation] run failed:", error));
   setTimeout(value, 120_000).unref();
   setInterval(value, VALUATION_HOURS * 60 * 60 * 1000).unref();
+}
+
+// The Arena (src/arena) normally runs at the end of every valuation job. A
+// server that does not value portfolios itself (VALUATION_HOURS=0, e.g. a
+// second instance beside one that does) can still keep its seasons current
+// with ARENA_HOURS. Off by default.
+const ARENA_HOURS = Number(process.env.ARENA_HOURS ?? 0);
+if (ARENA_HOURS > 0 && ARENA_HOURS < 500) {
+  const arena = () =>
+    import("./arena/service")
+      .then(({ runArena }) => runArena())
+      .catch((error) => console.error("[arena] run failed:", error));
+  setTimeout(arena, 30_000).unref();
+  setInterval(arena, ARENA_HOURS * 60 * 60 * 1000).unref();
 }
 
 // Mark the test accounts named in TEST_PLAYER_EMAILS (and unmark any no

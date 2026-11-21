@@ -15,6 +15,9 @@ const pool = new Pool({
     const sql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
     await pool.query(sql);
     console.log("schema applied");
+    // The Arena's tables (src/arena), kept in their own file.
+    await pool.query(fs.readFileSync(path.join(__dirname, "arena.sql"), "utf8"));
+    console.log("arena schema applied");
 
     // Backfill: holdings created before the journal existed have no buy entry,
     // which would make them invisible to a leaderboard computed from trades.
