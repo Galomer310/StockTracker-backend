@@ -64,6 +64,25 @@ describe("groups", () => {
     expect(a).not.toEqual(c);
   });
 
+  it("keeps every group within one portfolio of the others", () => {
+    const groups = assignGroups(population(), "2026-11");
+    for (const league of [1, 2, 3, 4, 5]) {
+      const sizes = groups.filter((g) => g.league === league).map((g) => g.members.length);
+      if (sizes.length) expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("places a million portfolios in seconds, not hours", () => {
+    const all = population(700_000); // ~1,000,000 portfolios
+    expect(all.length).toBeGreaterThan(950_000);
+    const t = Date.now();
+    const groups = assignGroups(all, "2026-11");
+    expect(Date.now() - t).toBeLessThan(10_000);
+    expect(groups.reduce((n, g) => n + g.members.length, 0)).toBe(all.length);
+    const big = groups.filter((g) => g.league === 1);
+    expect(big.length).toBeGreaterThan(15_000);
+  }, 30_000);
+
   it("sizes groups around the target", () => {
     expect(groupCount(8)).toBe(1);
     expect(groupCount(44)).toBe(1);

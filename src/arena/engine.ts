@@ -73,34 +73,41 @@ export interface Competitor {
 export const groupCount = (n: number, target: number = RULES.groupTarget) => Math.max(1, Math.round(n / target));
 
 /**
- * Splits each league into groups of about 30. Portfolios are drawn in a
- * seeded random order and each goes to the smallest group that does not
- * already hold a portfolio of the same player. Only a player with more
- * portfolios in one league than it has groups can end up twice in a group,
- * and then in the group where they already have the fewest.
+ * Splits each league into groups of about 30, in linear time (millions of
+ * portfolios are one pass). Players are drawn in a seeded random order and
+ * their portfolios dealt round-robin: one player's portfolios land in
+ * consecutive, different groups, and group sizes never differ by more than
+ * one. Only a player with more portfolios in a league than it has groups
+ * can repeat in a group.
  */
 export const assignGroups = (competitors: readonly Competitor[], seedText: string) => {
   const out: { league: number; groupNo: number; members: Competitor[] }[] = [];
+  const byLeague = new Map<number, Competitor[]>();
+  for (const c of competitors) {
+    const list = byLeague.get(c.league);
+    if (list) list.push(c);
+    else byLeague.set(c.league, [c]);
+  }
   for (const { id: league } of LEAGUES) {
-    const inLeague = competitors.filter((c) => c.league === league);
-    if (inLeague.length === 0) continue;
-    const groups = Array.from({ length: groupCount(inLeague.length) }, (_, i) => ({
-      league,
-      groupNo: i + 1,
-      members: [] as Competitor[],
-      users: new Map<number, number>(),
-    }));
-    for (const c of shuffle(inLeague, seedOf(`${seedText}:${league}`))) {
-      const best = [...groups].sort(
-        (a, b) =>
-          (a.users.get(c.userId) ?? 0) - (b.users.get(c.userId) ?? 0) ||
-          a.members.length - b.members.length ||
-          a.groupNo - b.groupNo
-      )[0];
-      best.members.push(c);
-      best.users.set(c.userId, (best.users.get(c.userId) ?? 0) + 1);
+    const inLeague = byLeague.get(league);
+    if (!inLeague?.length) continue;
+    const byUser = new Map<number, Competitor[]>();
+    for (const c of inLeague) {
+      const list = byUser.get(c.userId);
+      if (list) list.push(c);
+      else byUser.set(c.userId, [c]);
     }
-    for (const g of groups) out.push({ league: g.league, groupNo: g.groupNo, members: g.members });
+    const users = shuffle([...byUser.keys()].sort((a, b) => a - b), seedOf(`${seedText}:${league}`));
+    const count = groupCount(inLeague.length);
+    const groups = Array.from({ length: count }, (_, i) => ({ league, groupNo: i + 1, members: [] as Competitor[] }));
+    let next = 0;
+    for (const u of users) {
+      for (const c of byUser.get(u)!.sort((a, b) => a.portfolioId - b.portfolioId)) {
+        groups[next].members.push(c);
+        next = (next + 1) % count;
+      }
+    }
+    out.push(...groups);
   }
   return out;
 };

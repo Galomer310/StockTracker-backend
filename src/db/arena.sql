@@ -94,3 +94,39 @@ CREATE TABLE IF NOT EXISTS arena_discover (
   PRIMARY KEY (day, slot)
 );
 CREATE INDEX IF NOT EXISTS arena_discover_portfolio ON arena_discover (portfolio_id, day DESC);
+
+-- ---------------------------------------------------------------------------
+-- Built for millions: every board keeps its own rank on the entry, so the
+-- screen reads a top five and the viewer's place through an index instead of
+-- sorting the season on every request. Counts per league are stored on the
+-- season after each measurement.
+-- ---------------------------------------------------------------------------
+ALTER TABLE arena_entries ADD COLUMN IF NOT EXISTS shield_rank      INTEGER;
+ALTER TABLE arena_entries ADD COLUMN IF NOT EXISTS consistency_rank INTEGER;
+ALTER TABLE arena_entries ADD COLUMN IF NOT EXISTS climb            INTEGER;
+ALTER TABLE arena_entries ADD COLUMN IF NOT EXISTS climb_rank       INTEGER;
+CREATE INDEX IF NOT EXISTS arena_entries_overall     ON arena_entries (season_id, overall_rank) WHERE overall_rank IS NOT NULL;
+CREATE INDEX IF NOT EXISTS arena_entries_shield      ON arena_entries (season_id, shield_rank) WHERE shield_rank IS NOT NULL;
+CREATE INDEX IF NOT EXISTS arena_entries_consistency ON arena_entries (season_id, consistency_rank) WHERE consistency_rank IS NOT NULL;
+CREATE INDEX IF NOT EXISTS arena_entries_climb       ON arena_entries (season_id, climb_rank) WHERE climb_rank IS NOT NULL;
+DROP INDEX IF EXISTS arena_entries_board;
+
+ALTER TABLE arena_seasons ADD COLUMN IF NOT EXISTS stats JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- When a portfolio was last in Discover, so the daily draw reads an index.
+ALTER TABLE arena_standing ADD COLUMN IF NOT EXISTS last_featured DATE;
+CREATE INDEX IF NOT EXISTS arena_standing_featured ON arena_standing (last_featured NULLS FIRST);
+
+-- Rising stars: young portfolios (in the Arena yet or not), refreshed each run.
+CREATE TABLE IF NOT EXISTS arena_rising (
+  portfolio_id  INTEGER PRIMARY KEY REFERENCES portfolios(id) ON DELETE CASCADE,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  return_since  NUMERIC(12,6) NOT NULL,
+  age_days      INTEGER NOT NULL,
+  rank          INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS arena_rising_rank ON arena_rising (rank);
+CREATE INDEX IF NOT EXISTS arena_rising_user ON arena_rising (user_id);
+
+-- Young portfolios are found by their opening time.
+CREATE INDEX IF NOT EXISTS portfolios_created_at ON portfolios (created_at);
