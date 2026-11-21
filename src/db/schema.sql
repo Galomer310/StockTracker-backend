@@ -881,3 +881,11 @@ UPDATE progression_settings SET value = '{
     "portfolio_master": 5000, "five_star_investor": 5000
   }'::jsonb || jsonb_strip_nulls(value)
 WHERE key = 'professional_xp';
+
+-- ---------------------------------------------------------------------------
+-- Scale (2026-11 audit). Sign-in looks users up by lower(email): without this
+-- every login scans the users table. The feed reads every trade newest
+-- first: without the second index it sorts the whole journal per page.
+-- ---------------------------------------------------------------------------
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (lower(email));
+CREATE INDEX IF NOT EXISTS idx_trade_notes_feed ON trade_notes (occurred_at DESC, id DESC);

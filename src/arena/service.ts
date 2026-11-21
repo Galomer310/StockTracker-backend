@@ -329,6 +329,13 @@ const closeSeason = async (season: SeasonRow) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    // Only one closer, however many servers run the job: the row lock makes
+    // a second one wait, and it then finds the season already closed.
+    const open = await client.query(`SELECT id FROM arena_seasons WHERE id = $1 AND status = 'active' FOR UPDATE`, [season.id]);
+    if (open.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return;
+    }
     await client.query(
       `WITH g AS (
          SELECT portfolio_id, league, group_rank, excess_return, COUNT(*) OVER (PARTITION BY group_id) AS n
@@ -561,11 +568,8 @@ const boardTops = async (season: SeasonRow) => {
 
 /** Everything the Arena screen shows, for one viewer. Cost independent of the Arena's size. */
 export const arenaView = async (viewerId: number, now: Date = new Date()) => {
-  let season = await activeSeason();
-  if (!season) {
-    await runArena(now);
-    season = await activeSeason();
-  }
+  // Seasons are opened and closed by the job, never by a page request.
+  const season = await activeSeason();
   const today = localDate(now);
 
   // Every read below is small and independent, so they go side by side: two
