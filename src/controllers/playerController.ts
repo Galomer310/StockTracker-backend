@@ -16,11 +16,68 @@ import { cardProgression, syncProgression, syncProgressionSafely } from "../prog
    =========================================================================== */
 
 // GET /players/me/card
-// The signed-in player's own card. Other players' cards come later, behind
-// the subscription rules that decide what a viewer may see.
+// The signed-in player's own card.
 export const getMyPlayerCard: RequestHandler = async (req, res, next) => {
   const userId = (req as any).user.id;
   try {
+    const card = await loadCard(userId, true);
+    if (!card) {
+      // A valid token for an account that has since been deleted.
+      res.status(404).json({ error: "Player not found." });
+      return;
+    }
+    res.json(card.card);
+  } catch (error) {
+    console.error("Error building player card:", error);
+    next(error);
+  }
+};
+
+// GET /players/:id/card
+// Another player's card, as anyone sees it. The card is percentages, counts
+// and the public identity only (src/services/playerCard.ts), so it is the
+// same card minus what is the owner's alone: when their username may next
+// change. It also lists their active portfolios (name and return) so a
+// visitor can go on to them. Their progression is read, never synced: one
+// player's visit must not write to another player's record. Test accounts
+// are visible only to themselves.
+export const getPlayerCard: RequestHandler = async (req, res, next) => {
+  const viewerId = (req as any).user.id;
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid player id" });
+    return;
+  }
+  try {
+    const tester = await pool.query("SELECT is_tester FROM users WHERE id = $1", [id]);
+    if (tester.rows.length === 0 || (tester.rows[0].is_tester && id !== viewerId)) {
+      res.status(404).json({ error: "Player not found." });
+      return;
+    }
+    const card = await loadCard(id, id === viewerId);
+    if (!card) {
+      res.status(404).json({ error: "Player not found." });
+      return;
+    }
+    res.json({
+      ...card.card,
+      player: { ...card.card.player, nickname_next_change_at: null },
+      is_self: id === viewerId,
+      player_id: id,
+      portfolios: card.portfolios
+        .filter((p) => p.status === "active")
+        .map((p) => ({ id: p.id, name: p.name, return_pct: Math.round(p.return_pct * 100) / 100 })),
+    });
+  } catch (error) {
+    console.error("Error building a player card:", error);
+    next(error);
+  }
+};
+
+// The card's rows, for one player. `sync` brings their progression up to date
+// first, which only their own visit may do.
+const loadCard = async (userId: number, sync: boolean) => {
+  {
     const [user, portfolios] = await Promise.all([
       pool.query("SELECT nickname, nickname_changed_at, first_name, avatar_url, avatar_id, bio FROM users WHERE id = $1", [userId]),
       pool.query(
@@ -35,18 +92,14 @@ export const getMyPlayerCard: RequestHandler = async (req, res, next) => {
       ),
     ]);
 
-    // A valid token for an account that has since been deleted.
-    if (user.rows.length === 0) {
-      res.status(404).json({ error: "Player not found." });
-      return;
-    }
+    if (user.rows.length === 0) return null;
 
-    // Progression is synced first so the card includes anything that became
-    // due since the last event. If it fails, the card still loads and says
-    // progression is unavailable.
+    // Progression is synced first (own card only) so the card includes
+    // anything that became due since the last event. If it fails, the card
+    // still loads and says progression is unavailable.
     let progression = null;
     try {
-      await syncProgression(userId);
+      if (sync) await syncProgression(userId);
       progression = await cardProgression(userId);
     } catch (error) {
       console.error("Error loading progression for the player card:", error);
@@ -66,10 +119,7 @@ export const getMyPlayerCard: RequestHandler = async (req, res, next) => {
     }
 
     const rows = portfolios.rows.map((row) => ({ ...valuePortfolio(row), status: row.status }));
-    res.json(buildPlayerCard(user.rows[0], rows, new Date(), progression, followers.rows[0].n, medals));
-  } catch (error) {
-    console.error("Error building player card:", error);
-    next(error);
+    return { card: buildPlayerCard(user.rows[0], rows, new Date(), progression, followers.rows[0].n, medals), portfolios: rows };
   }
 };
 

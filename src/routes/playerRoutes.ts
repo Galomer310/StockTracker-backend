@@ -1,5 +1,5 @@
 import express from "express";                 // Import express
-import { checkNicknameAvailability, getMyPlayerCard, updateMyProfile } from "../controllers/playerController";
+import { checkNicknameAvailability, getMyPlayerCard, getPlayerCard, updateMyProfile } from "../controllers/playerController";
 import {
   acknowledgeMyNotifications,
   getMyAchievements,
@@ -73,6 +73,8 @@ router.put("/me/medals/display", putMyMedalDisplay);
 
 router.get("/me/following", getMyFollowing);
 router.get("/me/followers", getMyFollowers);
+// Another player's card, as anyone sees it (percentages only).
+router.get("/:id/card", getPlayerCard);
 router.get("/:id/follow", getFollowState);
 router.put("/:id/follow", followPlayer);
 router.delete("/:id/follow", unfollowPlayer);
