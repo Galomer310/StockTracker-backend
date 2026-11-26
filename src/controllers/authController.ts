@@ -16,6 +16,7 @@ import {
   normaliseEmail,
 } from "../utils/credentials";
 import { syncProgressionSafely } from "../progression/service";
+import { validatePrivacyVersion } from "../services/privacyConsent";
 
 /* Work factor for bcrypt.
    Raised from 10. The cost is stored inside each hash, so existing passwords
@@ -46,7 +47,7 @@ export const register = async (
   req: TypedRequest<RegisterRequestBody>,
   res: Response
 ) => {
-  const { email, password, display_name } = req.body;
+  const { email, password, display_name, privacy_version } = req.body;
 
   const emailProblem = validateEmail(email);
   if (emailProblem) return res.status(400).json(emailProblem);
@@ -60,6 +61,9 @@ export const register = async (
     return res
       .status(400)
       .json({ error: "Display name must be 40 characters or fewer", code: "DISPLAY_NAME_TOO_LONG" });
+
+  const consentProblem = validatePrivacyVersion(privacy_version);
+  if (consentProblem) return res.status(400).json(consentProblem);
 
   const address = normaliseEmail(email as string);
 
@@ -78,8 +82,9 @@ export const register = async (
     const hashedPassword = await bcrypt.hash(password as string, BCRYPT_ROUNDS);
 
     const newUser = await pool.query(
-      "INSERT INTO users (email, password, display_name) VALUES ($1, $2, $3) RETURNING id",
-      [address, hashedPassword, name]
+      `INSERT INTO users (email, password, display_name, privacy_version, privacy_accepted_at)
+       VALUES ($1, $2, $3, $4, NOW()) RETURNING id`,
+      [address, hashedPassword, name, privacy_version]
     );
 
     // Starts progression: Welcome to the Market, and the first title tier.

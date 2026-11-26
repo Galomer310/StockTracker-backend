@@ -195,6 +195,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 -- CHECK, so the gallery can grow without a migration.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_id TEXT;
 
+-- Consent to the privacy statement at registration (src/services/privacyConsent.ts):
+-- which version was accepted, and when. NULL for accounts that predate it.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_version     TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_accepted_at TIMESTAMPTZ;
+
 -- Usernames (src/services/nickname.ts). Unique without regard to case, so
 -- "Gal" and "gal" cannot both exist; the name is stored as typed. The index
 -- is on lower(nickname), which for the allowed characters (English and
